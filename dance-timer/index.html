@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dance Party Timer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dance Timer">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#6d28d9">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--c1:#8b5cf6;--c2:#ec4899;--ink:#2b1b4d;--beat:.49s}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;font-family:ui-rounded,"SF Pro Rounded","Avenir Next Rounded","Nunito",system-ui,-apple-system,sans-serif;color:var(--ink);touch-action:manipulation}
+body{background:linear-gradient(160deg,var(--c1),var(--c2));transition:background .6s}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.lights{position:fixed;inset:-60%;z-index:0;pointer-events:none;opacity:0;transition:opacity .6s;
+  background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,.2) 0 9deg,transparent 9deg 30deg);animation:spin 14s linear infinite}
+body.party .lights{opacity:1}
+@keyframes spin{to{transform:rotate(360deg)}}
+.flash{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.38),transparent 65%);opacity:0}
+body.party .flash{animation:flash var(--beat) ease-out infinite}
+body.paused .flash,body.paused .lights{animation-play-state:paused}
+@keyframes flash{0%{opacity:1}100%{opacity:0}}
+.screen{position:fixed;inset:0;z-index:1;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 14px)}
+.screen.on{display:flex}
+/* setup */
+#setup{overflow-y:auto;-webkit-overflow-scrolling:touch}
+h1{margin:4px 0 2px;text-align:center;color:#fff;font-size:33px;text-shadow:0 3px 0 rgba(0,0,0,.18)}
+.sub{text-align:center;color:#fff;opacity:.92;margin:0 0 10px;font-weight:700}
+.card{background:rgba(255,255,255,.93);border-radius:26px;padding:14px;margin:8px 0;box-shadow:0 6px 0 rgba(0,0,0,.12)}
+.card h2{margin:0 0 10px;font-size:19px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pal{background:#f3efff;border-radius:18px;padding:8px 2px 6px;text-align:center;border:4px solid transparent;transition:transform .15s}
+.pal .e{font-size:38px;line-height:1.1;display:block}
+.pal .n{font-size:12px;font-weight:800;display:block}
+.pal.sel{border-color:var(--c1);background:#fff;transform:scale(1.07);box-shadow:0 4px 0 rgba(0,0,0,.15)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:#f3efff;border-radius:999px;padding:11px 16px;font-weight:800;font-size:17px;border:4px solid transparent}
+.chip.sel{border-color:var(--c1);background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+.dock{position:sticky;bottom:calc(-1 * env(safe-area-inset-bottom));padding:8px 0 4px;margin-top:auto}
+.big{display:block;width:100%;margin:8px 0 4px;padding:18px;border-radius:30px;font-size:28px;font-weight:900;color:#fff;background:linear-gradient(#34d399,#10b981);box-shadow:0 7px 0 #047857;text-shadow:0 2px 0 rgba(0,0,0,.2)}
+.big:active{transform:translateY(5px);box-shadow:0 2px 0 #047857}
+.big.alt{background:linear-gradient(#fbbf24,#f59e0b);box-shadow:0 7px 0 #b45309}
+/* run */
+#run{align-items:center;justify-content:space-between;text-align:center;color:#fff}
+.bubble{background:#fff;color:var(--ink);padding:10px 20px;border-radius:24px;font-weight:900;font-size:24px;position:relative;max-width:92%;box-shadow:0 5px 0 rgba(0,0,0,.14)}
+.bubble::after{content:"";position:absolute;bottom:-12px;left:50%;margin-left:-12px;border:12px solid transparent;border-bottom:0;border-top-color:#fff}
+.bubble.pop{animation:pop .5s}
+@keyframes pop{0%{transform:scale(.7)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.stage{position:relative;width:min(70vw,44vh,300px);aspect-ratio:1}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.track{fill:rgba(255,255,255,.2);stroke:rgba(255,255,255,.3);stroke-width:14}
+.prog{fill:none;stroke:#fff;stroke-width:14;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.hero{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:min(32vw,21vh,132px);line-height:1;cursor:pointer;filter:drop-shadow(0 8px 0 rgba(0,0,0,.18))}
+.hero>span{display:block;animation-duration:calc(var(--beat)*2);animation-iteration-count:infinite;animation-timing-function:ease-in-out;animation-name:dm0}
+body.paused .hero>span,body.paused .crew span{animation-play-state:paused}
+.hero.tap{animation:wig .6s}
+@keyframes wig{0%{transform:rotate(0)}20%{transform:rotate(-18deg) scale(1.25)}50%{transform:rotate(16deg) scale(1.25)}80%{transform:rotate(-8deg)}100%{transform:rotate(0)}}
+.m0>span{animation-name:dm0}.m1>span{animation-name:dm1;animation-duration:calc(var(--beat)*4)}.m2>span{animation-name:dm2}
+.m3>span{animation-name:dm3}.m4>span{animation-name:dm4;animation-duration:calc(var(--beat)*.5)}.m5>span{animation-name:dm5;animation-duration:calc(var(--beat)*4)}.m6>span{animation-name:dm6;animation-duration:calc(var(--beat)*4)}
+@keyframes dm0{0%,100%{transform:translateY(8px) scale(1.06,.92)}50%{transform:translateY(-26px) scale(.95,1.06)}}
+@keyframes dm1{0%{transform:perspective(500px) rotateY(0) translateY(0)}50%{transform:perspective(500px) rotateY(180deg) translateY(-30px)}100%{transform:perspective(500px) rotateY(360deg) translateY(0)}}
+@keyframes dm2{0%,100%{transform:rotate(-14deg) translateX(-16px)}50%{transform:rotate(14deg) translateX(16px)}}
+@keyframes dm3{0%,100%{transform:translateY(10px) scale(1.12,.85)}40%{transform:translateY(-54px) scale(.9,1.12)}}
+@keyframes dm4{0%,100%{transform:translateX(-12px) rotate(-7deg)}50%{transform:translateX(12px) rotate(7deg)}}
+@keyframes dm5{0%{transform:rotate(0) translateY(0)}50%{transform:rotate(180deg) translateY(-44px) scale(1.1)}100%{transform:rotate(360deg) translateY(0)}}
+@keyframes dm6{0%{transform:translateX(-34px) scaleX(1)}48%{transform:translateX(34px) scaleX(1)}52%{transform:translateX(34px) scaleX(-1)}100%{transform:translateX(-34px) scaleX(-1)}}
+.crew{display:flex;gap:16px;font-size:34px;line-height:1;height:42px}
+.crew span{display:block;animation:dm0 calc(var(--beat)*2) ease-in-out infinite}
+.crew span:nth-child(2){animation-name:dm2}.crew span:nth-child(3){animation-delay:calc(var(--beat)*-1)}.crew span:nth-child(4){animation-name:dm3}
+.digits{font-size:min(19vw,10vh,80px);font-weight:900;font-variant-numeric:tabular-nums;text-shadow:0 4px 0 rgba(0,0,0,.2);line-height:1}
+.stars{display:flex;gap:14px;font-size:34px}
+.stars span{filter:grayscale(1) opacity(.45);transition:.4s}
+.stars span.lit{filter:none;animation:pop .6s}
+.ctrls{display:flex;gap:14px;align-items:center}
+.rb{width:66px;height:66px;border-radius:50%;background:#fff;font-size:30px;box-shadow:0 6px 0 rgba(0,0,0,.18)}
+.rb:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.rb.main{width:90px;height:90px;font-size:42px;background:#fde047}
+.rb.off{opacity:.55}
+.spark{position:fixed;pointer-events:none;font-size:28px;animation:fly 1.6s ease-out forwards;z-index:9}
+@keyframes fly{from{transform:translate(0,0) scale(.6);opacity:1}to{transform:translate(var(--dx),-170px) scale(1.4);opacity:0}}
+/* done */
+#done{align-items:center;justify-content:center;text-align:center;color:#fff;gap:6px}
+#done h1{font-size:50px}
+#doneHero{font-size:150px;line-height:1;cursor:pointer;filter:drop-shadow(0 8px 0 rgba(0,0,0,.18))}
+#doneHero span{display:block;animation:party .5s ease-in-out infinite}
+@keyframes party{0%,100%{transform:rotate(-14deg) translateY(0)}50%{transform:rotate(14deg) translateY(-34px) scale(1.12)}}
+#done .big{max-width:340px}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:8}
+</style>
+</head>
+<body>
+<div class="lights"></div><div class="flash"></div>
+
+<div class="screen on" id="setup">
+  <h1>🪩 Dance Party Timer</h1>
+  <p class="sub">Your pal dances the whole time!</p>
+  <div class="card"><h2>1. Choose your dancer</h2><div class="grid" id="pals"></div></div>
+  <div class="card"><h2>2. How long?</h2><div class="chips" id="times"></div></div>
+  <div class="card"><h2>3. Pick the party music</h2><div class="chips" id="songs"></div></div>
+  <div class="dock"><button class="big" id="startBtn">💃 START PARTY!</button></div>
+</div>
+
+<div class="screen" id="run">
+  <div class="bubble" id="bubble">Let's dance!</div>
+  <div class="stage">
+    <svg viewBox="0 0 240 240"><circle class="track" cx="120" cy="120" r="108"/><circle class="prog" id="ring" cx="120" cy="120" r="108"/></svg>
+    <div class="hero m0" id="hero"><span id="dancer"></span></div>
+  </div>
+  <div class="crew" id="crew"></div>
+  <div class="digits" id="digits">0:00</div>
+  <div class="stars" id="stars"><span>🎵</span><span>🎶</span><span>⭐</span><span>🏆</span></div>
+  <div class="ctrls">
+    <button class="rb" id="stopBtn" aria-label="home">🏠</button>
+    <button class="rb main" id="pauseBtn" aria-label="pause">⏸️</button>
+    <button class="rb" id="musicBtn" aria-label="music">🎵</button>
+  </div>
+</div>
+
+<div class="screen" id="done">
+  <div id="doneHero"><span id="doneEmoji"></span></div>
+  <h1 id="yayTxt">YAAAY!</h1>
+  <div class="bubble" id="doneMsg">You did it!</div>
+  <button class="big alt" id="againBtn" style="margin-top:26px">🔁 Dance again!</button>
+  <button class="big" id="homeBtn">🏠 Pick new dancer</button>
+</div>
+<canvas id="confetti"></canvas>
+
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const PALS=[
+ {e:"🐵",n:"Bongo",c:["#f59e0b","#ec4899"]},
+ {e:"🐶",n:"Biscuit",c:["#fb923c","#a855f7"]},
+ {e:"🦄",n:"Sparkle",c:["#c084fc","#f472b6"]},
+ {e:"🤖",n:"Bolt",c:["#38bdf8","#6366f1"]},
+ {e:"🐸",n:"Hopper",c:["#4ade80","#06b6d4"]},
+ {e:"🐙",n:"Ollie",c:["#a855f7","#ef4444"]},
+ {e:"🦖",n:"Dexter",c:["#22c55e","#0ea5e9"]},
+ {e:"👽",n:"Zorp",c:["#84cc16","#06b6d4"]},
+ {e:"🐼",n:"Bao",c:["#34d399","#3b82f6"]},
+ {e:"🐷",n:"Penny",c:["#f472b6","#fb923c"]},
+ {e:"🦆",n:"Quackers",c:["#facc15","#f43f5e"]},
+ {e:"🐔",n:"Cluck",c:["#f87171","#fbbf24"]}
+];
+const TIMES=[[30,"30 sec"],[60,"1 min"],[120,"2 min"],[180,"3 min"],[300,"5 min"],[600,"10 min"],[900,"15 min"],[1200,"20 min"],[1800,"30 min"]];
+const MOVES=["Bounce!","Spin around!","Sway side to side!","Jump jump!","Shimmy shake!","Flip it!","Moonwalk!"];
+const store={get(k,d){try{const v=localStorage.getItem("dp_"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem("dp_"+k,JSON.stringify(v))}catch(e){}}};
+const S={pal:store.get("pal",0),time:store.get("time",300),song:store.get("song",0),total:0,endAt:0,left:0,running:false,paused:false,milestones:0,musicOn:true,tickTimer:null,lastSec:-1,move:0,startAt:0,fx:null};
+
+/* ================= AUDIO ================= */
+let ctx=null,master=null,noiseBuf=null,silentEl=null;
+function initAudio(){
+  if(!ctx){
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    ctx=new AC();const comp=ctx.createDynamicsCompressor();
+    master=ctx.createGain();master.gain.value=.85;master.connect(comp);comp.connect(ctx.destination);
+    noiseBuf=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
+    const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  }
+  if(ctx.state!=="running")ctx.resume();
+  if(!silentEl){ // lets iOS play Web Audio even when the ringer switch is on silent
+    try{
+      const n=8000,b=new Uint8Array(44+n),dv=new DataView(b.buffer);
+      const w=(o,s)=>{for(let i=0;i<s.length;i++)b[o+i]=s.charCodeAt(i)};
+      w(0,"RIFF");dv.setUint32(4,36+n,true);w(8,"WAVEfmt ");dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);
+      dv.setUint32(24,8000,true);dv.setUint32(28,8000,true);dv.setUint16(32,1,true);dv.setUint16(34,8,true);w(36,"data");dv.setUint32(40,n,true);b.fill(128,44);
+      silentEl=new Audio(URL.createObjectURL(new Blob([b],{type:"audio/wav"})));silentEl.loop=true;silentEl.setAttribute("playsinline","");
+    }catch(e){}
+  }
+  if(silentEl)silentEl.play().catch(()=>{});
+}
+const hz=m=>440*Math.pow(2,(m-69)/12);
+function note(t,m,dur,type,vol){
+  if(!ctx)return;const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=hz(m);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+Math.max(dur,.05));
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.05);
+}
+function kick(t){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(42,t+.13);g.gain.setValueAtTime(.55,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g);g.connect(master);o.start(t);o.stop(t+.22)}
+function noise(t,type,f,vol,dur,q){const s=ctx.createBufferSource(),fl=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=noiseBuf;fl.type=type;fl.frequency.value=f;if(q)fl.Q.value=q;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(fl);fl.connect(g);g.connect(master);s.start(t,Math.random()*.5);s.stop(t+dur+.02)}
+const hat=(t,v=.05)=>noise(t,"highpass",7500,v,.05);
+const clap=(t,v=.2)=>{noise(t,"bandpass",1500,v,.09,1.2);noise(t+.012,"bandpass",1800,v*.8,.1,1.2)};
+function tom(t,f){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.6,t+.16);g.gain.setValueAtTime(.42,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g);g.connect(master);o.start(t);o.stop(t+.22)}
+const SONGS=[
+ {name:"Disco Party",emoji:"🪩",bpm:122,lead:["square",.8,.09],bass:["sawtooth",.7,.14],
+  mel:[72,0,76,0,79,0,76,72, 74,0,77,0,81,0,77,74, 76,0,79,0,83,0,79,76, 79,77,76,74,72,0,0,0],
+  bass_:[[48,53,52,55],[1,0,1,1,0,1,8,0]],
+  drums:(s,t)=>{if(s%2==0)kick(t);if(s%8==4)clap(t);if(s%2)hat(t,.06)}},
+ {name:"Conga Line",emoji:"🪘",bpm:112,lead:["triangle",.7,.3],bass:["sine",1.2,.34],
+  mel:[74,0,74,78,0,81,0,78, 76,0,76,79,0,83,0,79, 74,78,81,78,74,0,76,0, 78,0,76,74,0,0,0,0],
+  bass_:[[50,55,57,50],[1,0,8,0,1,0,8,8]],
+  drums:(s,t)=>{if(s%8==0)tom(t,110);if(s%8==3)tom(t,150);if(s%8==6)tom(t,130);if(s%8==4)clap(t,.12);hat(t,.025)}},
+ {name:"Pop Star",emoji:"🎤",bpm:118,lead:["sawtooth",.6,.07],bass:["triangle",.8,.28],
+  mel:[79,0,83,79,0,86,83,0, 81,0,84,81,0,88,84,0, 79,83,86,83,79,0,76,0, 83,0,81,79,0,0,0,0],
+  bass_:[[43,48,50,43],[1,1,0,8,1,0,8,0]],
+  drums:(s,t)=>{if(s%8==0||s%8==3)kick(t);if(s%8==4)clap(t);hat(t,s%2?.06:.03)}},
+ {name:"Beach Cha-Cha",emoji:"🏖️",bpm:100,lead:["triangle",1.2,.24],bass:["sine",1.4,.34],
+  mel:[76,0,79,0,83,79,0,76, 74,0,78,0,81,78,0,74, 71,0,74,0,78,74,0,71, 76,0,0,79,76,0,0,0],
+  bass_:[[40,38,35,40],[1,0,0,8,1,0,8,0]],
+  drums:(s,t)=>{if(s%8==0)kick(t);if(s%8==4)snare(t,.1);if(s%2)hat(t,.04);if(s%4==3)note(t,80,.07,"square",.04)}}
+];
+function snare(t,v=.18){noise(t,"bandpass",1900,v,.13)}
+const mus={timer:null,step:0,next:0,song:null,mul:1,on:false};
+const stepDur=()=>60/(mus.song.bpm*mus.mul)/2;
+function playStep(s,t){
+  const T=mus.song,sd=stepDur();const m=T.mel[s];if(m)note(t,m,sd*T.lead[1],T.lead[0],T.lead[2]);
+  const root=T.bass_[0][Math.floor(s/8)],pat=T.bass_[1][s%8];if(pat)note(t,root+(pat===8?7:0),sd*T.bass[1],T.bass[0],T.bass[2]);
+  T.drums(s,t);
+}
+function setBeat(){document.documentElement.style.setProperty("--beat",(60/((mus.song?mus.song.bpm:120)*mus.mul)).toFixed(3)+"s")}
+function musicStart(){
+  musicStop();if(!ctx||S.song<0||!S.musicOn)return;
+  mus.song=SONGS[S.song];mus.step=0;mus.next=ctx.currentTime+.08;mus.on=true;setBeat();
+  const tick=()=>{if(ctx.state!=="running")ctx.resume();if(mus.next<ctx.currentTime-.3)mus.next=ctx.currentTime+.05;
+    while(mus.next<ctx.currentTime+.25){playStep(mus.step%32,mus.next);mus.next+=stepDur();mus.step++}};
+  tick();mus.timer=setInterval(tick,40);
+}
+function musicStop(){clearInterval(mus.timer);mus.timer=null;mus.on=false}
+function chime(){if(!ctx)return;const t=ctx.currentTime+.02;[72,76,79,84,88].forEach((m,i)=>note(t+i*.09,m,.5,"triangle",.22))}
+function popSfx(){if(!ctx)return;const p=[72,74,76,79,81,84,86];note(ctx.currentTime+.01,p[Math.random()*p.length|0],.35,"triangle",.28)}
+function beep(){if(!ctx)return;note(ctx.currentTime+.01,88,.12,"square",.1)}
+
+/* ---- cheers: a chorus of excited kids shouting "yay!" ---- */
+function yayVoice(t,f0,dur,vol){
+  const o=ctx.createOscillator(),g=ctx.createGain(),f1=ctx.createBiquadFilter(),f2=ctx.createBiquadFilter(),vib=ctx.createOscillator(),vg=ctx.createGain();
+  o.type="sawtooth";o.frequency.setValueAtTime(f0*.85,t);o.frequency.exponentialRampToValueAtTime(f0*1.25,t+.16);o.frequency.exponentialRampToValueAtTime(f0*1.05,t+dur);
+  vib.frequency.value=6+Math.random()*2;vg.gain.value=f0*.02;vib.connect(vg);vg.connect(o.frequency);
+  f1.type="bandpass";f1.Q.value=5;f1.frequency.setValueAtTime(320,t);f1.frequency.linearRampToValueAtTime(620,t+.22);   // "ee" -> "ay"
+  f2.type="bandpass";f2.Q.value=6;f2.frequency.setValueAtTime(2300,t);f2.frequency.linearRampToValueAtTime(1900,t+.22);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol,t+dur*.6);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(f1);o.connect(f2);f1.connect(g);f2.connect(g);g.connect(master);
+  o.start(t);vib.start(t);o.stop(t+dur+.05);vib.stop(t+dur+.05);
+}
+function yay(t,dur=.5,vol=.5,voices=5){for(let i=0;i<voices;i++)yayVoice(t+Math.random()*.05,430+Math.random()*260,dur*(.9+Math.random()*.2),vol/voices*1.6)}
+function claps(t,n,span){for(let i=0;i<n;i++)clap(t+Math.random()*span,.1+Math.random()*.08)}
+function horn(t){const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();o.type="sawtooth";o.frequency.setValueAtTime(300,t);o.frequency.exponentialRampToValueAtTime(950,t+.4);f.type="bandpass";f.frequency.value=1200;f.Q.value=1.5;g.gain.setValueAtTime(.2,t);g.gain.setValueAtTime(.2,t+.35);g.gain.exponentialRampToValueAtTime(.001,t+.55);o.connect(f);f.connect(g);g.connect(master);o.start(t);o.stop(t+.6)}
+function bigCheer(){
+  if(!ctx)return;const t=ctx.currentTime+.05;
+  horn(t);yay(t+.1,.45,.55);yay(t+.75,.45,.6);yay(t+1.4,1.3,.7,7);claps(t+.2,40,2.6);
+  [84,88,91,96].forEach((m,i)=>note(t+1.4+i*.09,m,.8,"triangle",.18));
+}
+function smallCheer(){if(!ctx)return;const t=ctx.currentTime+.02;yay(t,.4,.45,4);claps(t+.1,8,.5)}
+/* a real voice shouting yay on top (only used when the music is off, because iPhone speech interrupts audio) */
+const WORDS=["Yay!","Hooray!","Woohoo!","You did it!","Awesome!","Yippee!"];
+function unlockSpeech(){try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u)}catch(e){}}
+function shout(txt){try{if(!("speechSynthesis" in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.pitch=1.8;u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
+
+/* ================= UI ================= */
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+function show(id){document.querySelectorAll(".screen").forEach(e=>e.classList.toggle("on",e.id===id))}
+function theme(){const p=PALS[S.pal];document.documentElement.style.setProperty("--c1",p.c[0]);document.documentElement.style.setProperty("--c2",p.c[1])}
+function buildSetup(){
+  const pals=$("pals");pals.innerHTML="";
+  PALS.forEach((p,i)=>{const b=document.createElement("button");b.className="pal"+(i===S.pal?" sel":"");b.innerHTML=`<span class="e">${p.e}</span><span class="n">${p.n}</span>`;
+    b.onclick=()=>{S.pal=i;store.set("pal",i);theme();buildSetup();initAudio();popSfx()};pals.appendChild(b)});
+  const times=$("times");times.innerHTML="";
+  TIMES.forEach(([v,l])=>{const b=document.createElement("button");b.className="chip"+(v===S.time?" sel":"");b.textContent=l;b.onclick=()=>{S.time=v;store.set("time",v);buildSetup()};times.appendChild(b)});
+  const songs=$("songs");songs.innerHTML="";
+  SONGS.concat([{name:"No music",emoji:"🔇"}]).forEach((s,i)=>{const idx=i<SONGS.length?i:-1;const b=document.createElement("button");b.className="chip"+(idx===S.song?" sel":"");b.textContent=s.emoji+" "+s.name;
+    b.onclick=()=>{S.song=idx;store.set("song",idx);initAudio();buildSetup();if(idx>=0)preview(idx);else musicStop()};songs.appendChild(b)});
+}
+let prevTimer=null;
+function preview(i){musicStop();clearTimeout(prevTimer);S.musicOn=true;S.song=i;musicStart();prevTimer=setTimeout(()=>{if(!S.running)musicStop()},3500)}
+
+const CIRC=2*Math.PI*108;$("ring").style.strokeDasharray=CIRC;
+const MILE=[n=>`${n} loves it! Keep dancing!`,n=>`Halfway! Shake it, ${n}!`,n=>`Almost there! Dance dance!`,n=>`Party time! Yaaay!`];
+let wake=null;
+async function lock(){try{if("wakeLock" in navigator)wake=await navigator.wakeLock.request("screen")}catch(e){}}
+function unlock(){try{wake&&wake.release()}catch(e){}wake=null}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.running&&!S.paused){lock();if(ctx&&ctx.state!=="running")ctx.resume();if(silentEl)silentEl.play().catch(()=>{});tick()}});
+function say(txt){const b=$("bubble");b.textContent=txt;b.classList.remove("pop");void b.offsetWidth;b.classList.add("pop")}
+function setMove(i){
+  S.move=i%MOVES.length;const h=$("hero");h.className=h.className.replace(/\bm\d\b/g,"").trim()+" m"+S.move;say(MOVES[S.move]);
+}
+function startTimer(){
+  initAudio();unlockSpeech();theme();const p=PALS[S.pal];
+  S.total=S.time;S.left=S.time;S.startAt=Date.now();S.endAt=Date.now()+S.time*1000;S.running=true;S.paused=false;S.milestones=0;S.musicOn=S.song>=0;S.lastSec=-1;S.move=0;
+  $("dancer").textContent=p.e;$("doneEmoji").textContent=p.e;
+  const others=PALS.filter((_,i)=>i!==S.pal).sort(()=>Math.random()-.5).slice(0,4);$("crew").innerHTML=others.map(o=>`<span>${o.e}</span>`).join("");
+  [...$("stars").children].forEach(s=>s.classList.remove("lit"));
+  $("pauseBtn").textContent="⏸️";$("musicBtn").classList.toggle("off",!S.musicOn);
+  document.body.classList.remove("paused");document.body.classList.add("party");
+  show("run");lock();mus.mul=1;musicStart();if(!mus.on){mus.song=SONGS[0];setBeat()}
+  $("hero").className="hero m0";setMove(0);say("Dance, "+p.n+", dance!");
+  clearInterval(S.tickTimer);S.tickTimer=setInterval(tick,100);tick();
+  clearInterval(S.fx);S.fx=setInterval(floatNote,650);
+}
+function floatNote(){
+  if(!S.running||S.paused)return;
+  const s=document.createElement("div");s.className="spark";s.textContent=["🎵","🎶","✨","💖","⭐"][Math.random()*5|0];
+  s.style.left=(8+Math.random()*80)+"vw";s.style.top=(60+Math.random()*25)+"vh";s.style.setProperty("--dx",(Math.random()*80-40)+"px");
+  document.body.appendChild(s);setTimeout(()=>s.remove(),1700);
+}
+function tick(){
+  if(!S.running||S.paused)return;
+  if(S.musicOn&&S.song>=0&&!mus.on&&ctx)musicStart();
+  if(silentEl&&silentEl.paused)silentEl.play().catch(()=>{});
+  S.left=(S.endAt-Date.now())/1000;
+  const frac=1-Math.max(0,S.left)/S.total;
+  $("ring").style.strokeDashoffset=CIRC*(1-frac);$("digits").textContent=fmt(S.left);
+  const sec=Math.ceil(S.left);
+  if(sec!==S.lastSec){S.lastSec=sec;if(sec<=3&&sec>0){beep();say(String(sec))}}
+  const marks=[.25,.5,.75];
+  while(S.milestones<3&&frac>=marks[S.milestones]){
+    const i=S.milestones;S.milestones++;$("stars").children[i].classList.add("lit");chime();smallCheer();setMove(S.move+1+(Math.random()*3|0));say(MILE[i](PALS[S.pal].n));
+  }
+  // new dance move every ~6 seconds
+  const idx=Math.floor((Date.now()-S.startAt)/6000);
+  if(idx!==S.lastIdx){if(S.lastIdx!==undefined&&S.left>3)setMove(S.move+1+(Math.random()*3|0));S.lastIdx=idx}
+  const nm=S.left<=10?1.2:frac>=.8?1.1:1;
+  if(nm!==mus.mul){mus.mul=nm;setBeat()}
+  if(S.left<=0)finish();
+}
+function finish(){
+  S.running=false;clearInterval(S.tickTimer);clearInterval(S.fx);musicStop();unlock();
+  $("stars").children[3].classList.add("lit");
+  document.body.classList.add("party");
+  if(silentEl)silentEl.pause();initAudio();
+  bigCheer();try{navigator.vibrate&&navigator.vibrate([200,100,200,100,400])}catch(e){}
+  const n=PALS[S.pal].n;$("doneMsg").textContent=`${n} says: You did it! Tap me!`;
+  show("done");confetti();
+  setTimeout(()=>shout("Yay! Hooray! You did it!"),600);
+}
+function stopAll(){S.running=false;clearInterval(S.tickTimer);clearInterval(S.fx);musicStop();unlock();if(silentEl)silentEl.pause();try{speechSynthesis.cancel()}catch(e){};document.body.classList.remove("party","paused");stopConfetti()}
+$("startBtn").onclick=()=>{stopConfetti();startTimer()};
+$("againBtn").onclick=()=>{stopConfetti();startTimer()};
+$("homeBtn").onclick=()=>{stopAll();show("setup");buildSetup()};
+$("stopBtn").onclick=()=>{stopAll();show("setup");buildSetup()};
+$("pauseBtn").onclick=()=>{
+  if(!S.running)return;
+  if(!S.paused){S.paused=true;S.left=(S.endAt-Date.now())/1000;musicStop();document.body.classList.add("paused");$("pauseBtn").textContent="▶️";say("Dance break! Tap play!")}
+  else{S.paused=false;S.endAt=Date.now()+S.left*1000;S.startAt=Date.now()-(S.total-S.left)*1000;document.body.classList.remove("paused");$("pauseBtn").textContent="⏸️";initAudio();musicStart();say("Back to dancing!")}
+};
+$("musicBtn").onclick=()=>{
+  S.musicOn=!S.musicOn;$("musicBtn").classList.toggle("off",!S.musicOn);if(S.musicOn&&S.song<0)S.song=0;
+  if(S.musicOn&&!S.paused){initAudio();musicStart()}else musicStop();
+};
+function sparkle(x,y){
+  const em=["✨","⭐","💖","🌈","🎈","🪩"];
+  for(let i=0;i<6;i++){const s=document.createElement("div");s.className="spark";s.textContent=em[Math.random()*em.length|0];
+    s.style.left=x-15+"px";s.style.top=y-15+"px";s.style.setProperty("--dx",(Math.random()*160-80)+"px");s.style.animationDelay=i*.04+"s";
+    document.body.appendChild(s);setTimeout(()=>s.remove(),1900)}
+}
+$("hero").addEventListener("pointerdown",e=>{if(S.paused)return;const h=$("hero");h.classList.add("tap");setTimeout(()=>h.classList.remove("tap"),620);popSfx();sparkle(e.clientX,e.clientY);setMove(S.move+1)});
+$("doneHero").addEventListener("pointerdown",e=>{initAudio();smallCheer();sparkle(e.clientX,e.clientY);shout(WORDS[Math.random()*WORDS.length|0]);confetti()});
+
+/* confetti */
+const cv=$("confetti"),cx=cv.getContext("2d");let parts=[],raf=0;
+function confetti(){
+  cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio;cx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  const cols=["#fde047","#f472b6","#34d399","#60a5fa","#fb923c","#fff"];
+  parts=Array.from({length:160},()=>({x:Math.random()*innerWidth,y:-20-Math.random()*innerHeight*.6,vx:Math.random()*4-2,vy:2+Math.random()*4,r:5+Math.random()*7,a:Math.random()*6,va:Math.random()*.3-.15,c:cols[Math.random()*cols.length|0]}));
+  cancelAnimationFrame(raf);const t0=performance.now();
+  (function f(){
+    cx.clearRect(0,0,innerWidth,innerHeight);
+    parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.a+=p.va;cx.save();cx.translate(p.x,p.y);cx.rotate(p.a);cx.fillStyle=p.c;cx.fillRect(-p.r,-p.r/2,p.r*2,p.r);cx.restore()});
+    parts=parts.filter(p=>p.y<innerHeight+30);
+    if(parts.length&&performance.now()-t0<9000)raf=requestAnimationFrame(f);else cx.clearRect(0,0,innerWidth,innerHeight);
+  })();
+}
+function stopConfetti(){cancelAnimationFrame(raf);cx.clearRect(0,0,cv.width,cv.height)}
+
+theme();buildSetup();
+if("serviceWorker" in navigator&&/^https?:/.test(location.protocol)){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+})();
+</script>
+</body>
+</html>
